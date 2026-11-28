@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MAX Bridge for ChatGPT
-  version: 0.1.0
+  version: 0.2.0
   description: Send a text message through your own officially registered MAX bot.
 servers:
   - url: https://YOUR-HOST.example
@@ -22,10 +22,12 @@ paths:
                     type: string
                   service:
                     type: string
+                  max_bot_configured:
+                    type: boolean
   /max/send:
     post:
       operationId: sendMaxMessage
-      summary: Send a text message to a MAX user
+      summary: Send a text message to a MAX user through the configured bot
       security:
         - BearerAuth: []
       requestBody:
@@ -39,6 +41,7 @@ paths:
                 user_id:
                   type: integer
                   minimum: 1
+                  description: MAX user ID that has access to this bot
                 text:
                   type: string
                   minLength: 1
@@ -48,6 +51,8 @@ paths:
           description: Message accepted by MAX API
         "401":
           description: Invalid bridge secret
+        "503":
+          description: MAX bot token is not configured
         "502":
           description: MAX API request failed
 components:
