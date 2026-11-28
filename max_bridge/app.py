@@ -7,14 +7,20 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from bot.dispatcher import Dispatcher
+from bot.max_adapter import MaxAdapter
+
 load_dotenv()
 
 MAX_API = "https://platform-api2.max.ru"
 app = FastAPI(
     title="MAX Bridge for ChatGPT",
-    version="0.1.0",
-    description="A small authenticated bridge to the official MAX Bot API.",
+    version="0.2.0",
+    description="Authenticated ChatGPT bridge and webhook receiver for the official MAX Bot API.",
 )
+
+max_api = MaxAdapter()
+dispatcher = Dispatcher()
 
 
 class OutgoingMessage(BaseModel):
@@ -30,8 +36,13 @@ def require_bridge_secret(authorization: str) -> None:
 
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "MAX Bridge", "version": "0.1.0"}
+async def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "MAX Bridge",
+        "version": "0.2.0",
+        "max_bot_configured": max_api.configured,
+    }
 
 
 @app.post("/max/send")
@@ -41,7 +52,7 @@ async def send_to_max(
 ) -> dict[str, Any]:
     require_bridge_secret(authorization)
 
-    token = os.getenv("MAX_BOT_TOKEN", "")
+    token = os.getenv("MAX_BOT_TOKEN", "").strip()
     if not token:
         raise HTTPException(status_code=503, detail="MAX bot token is not configured")
 
@@ -55,7 +66,6 @@ async def send_to_max(
             )
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
-        # Do not expose upstream response bodies, which may contain sensitive details.
         raise HTTPException(
             status_code=502,
             detail=f"MAX API returned HTTP {exc.response.status_code}",
@@ -80,7 +90,48 @@ async def receive_max_webhook(
     if not expected or not hmac.compare_digest(x_max_bot_api_secret, expected):
         raise HTTPException(status_code=401, detail="Invalid webhook secret")
 
-    # First version acknowledges updates without storing their contents.
-    # A later integration step can safely forward allowed events to the game bot.
-    await request.json()
+    update = await request.json()
+    if not isinstance(update, dict) or update.get("update_type") != "message_created":
+        return {"ok": True}
+
+    message = update.get("message") or {}
+    body = message.get("body") or {}
+    incoming_text = body.get("text") or ""
+    sender = message.get("sender") or {}
+    recipient = message.get("recipient") or {}
+    sender_id = sender.get("user_id")
+    chat_id = recipient.get("chat_id") or update.get("chat_id")
+
+    if not incoming_text or sender_id is None:
+        return {"ok": True}
+
+    async def reply(answer: str) -> None:
+        if chat_id is not None:
+            await max_api.send_message(answer, chat_id=int(chat_id))
+        else:
+            await max_api.send_message(answer, user_id=int(sender_id))
+
+    await dispatcher.handle(incoming_text, int(sender_id), reply)
     return {"ok": True}
+
+
+@app.post("/admin/register-max-webhook")
+async def register_max_webhook(request: Request) -> dict[str, Any]:
+    setup_secret = os.getenv("BOT_SETUP_SECRET", "").strip()
+    supplied = request.headers.get("X-Setup-Secret", "").strip()
+    if not setup_secret or not hmac.compare_digest(setup_secret, supplied):
+        raise HTTPException(status_code=401, detail="Invalid setup secret")
+
+    webhook_url = os.getenv("MAX_WEBHOOK_URL", "").strip()
+    webhook_secret = os.getenv("MAX_WEBHOOK_SECRET", "").strip()
+    if not webhook_url.startswith("https://") or not webhook_secret:
+        raise HTTPException(
+            status_code=400,
+            detail="A public HTTPS MAX_WEBHOOK_URL and MAX_WEBHOOK_SECRET are required",
+        )
+
+    try:
+        result = await max_api.subscribe_webhook(webhook_url, webhook_secret)
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="MAX webhook registration failed") from exc
