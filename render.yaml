@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: multicraft-max-bridge
+    runtime: python
+    plan: free
+    buildCommand: pip install -r max_bridge/requirements.txt
+    startCommand: uvicorn max_bridge.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: MAX_BOT_TOKEN
+        sync: false
+      - key: BRIDGE_SECRET
+        sync: false
+      - key: MAX_WEBHOOK_SECRET
+        sync: false
+      - key: BOT_SETUP_SECRET
+        sync: false
+      - key: MAX_WEBHOOK_URL
+        sync: false
+      - key: BOT_ADMIN_IDS
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
+      - key: MODERATOR_BLOCKED_WORDS
+        sync: false
