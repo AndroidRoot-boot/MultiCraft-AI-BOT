@@ -20,10 +20,12 @@ class ParseCommandTests(unittest.TestCase):
     def test_empty_input_is_not_a_command(self):
         self.assertIsNone(parse_command("   "))
 
-    def test_slash_only_is_an_empty_name(self):
-        command = parse_command("/")
-        self.assertIsNotNone(command)
-        self.assertEqual(command.name, "")
+    def test_slash_only_is_not_a_command(self):
+        self.assertIsNone(parse_command("/"))
+
+    def test_bot_mention_suffix_is_ignored(self):
+        command = parse_command("/status@my_bot")
+        self.assertEqual(command.name, "status")
 
 
 if __name__ == "__main__":
