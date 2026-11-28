@@ -47,3 +47,20 @@ async def max_webhook(request: Request):
 
     await dispatcher.handle(text, int(sender_id), reply)
     return {"ok": True}
+
+@app.post("/admin/register-max-webhook")
+async def register_max_webhook(request: Request):
+    setup_secret = os.getenv("BOT_SETUP_SECRET", "")
+    supplied = request.headers.get("X-Setup-Secret", "")
+    if not setup_secret or not hmac.compare_digest(setup_secret, supplied):
+        raise HTTPException(status_code=401, detail="Invalid setup secret")
+    webhook_url = os.getenv("MAX_WEBHOOK_URL", "").strip()
+    webhook_secret = os.getenv("MAX_WEBHOOK_SECRET", "").strip()
+    if not webhook_url or not webhook_secret:
+        raise HTTPException(status_code=400, detail="MAX_WEBHOOK_URL and MAX_WEBHOOK_SECRET are required")
+    try:
+        result = await max_api.subscribe_webhook(webhook_url, webhook_secret)
+        return {"ok": True, "result": result}
+    except Exception:
+        # Не возвращаем и не логируем токены или секреты.
+        raise HTTPException(status_code=502, detail="MAX subscription request failed")
