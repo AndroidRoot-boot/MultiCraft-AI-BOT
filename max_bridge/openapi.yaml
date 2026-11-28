@@ -1,0 +1,57 @@
+openapi: 3.1.0
+info:
+  title: MAX Bridge for ChatGPT
+  version: 0.1.0
+  description: Send a text message through your own officially registered MAX bot.
+servers:
+  - url: https://YOUR-HOST.example
+paths:
+  /health:
+    get:
+      operationId: checkBridge
+      summary: Check whether the MAX bridge is online
+      responses:
+        "200":
+          description: Bridge status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  service:
+                    type: string
+  /max/send:
+    post:
+      operationId: sendMaxMessage
+      summary: Send a text message to a MAX user
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, text]
+              properties:
+                user_id:
+                  type: integer
+                  minimum: 1
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+      responses:
+        "200":
+          description: Message accepted by MAX API
+        "401":
+          description: Invalid bridge secret
+        "502":
+          description: MAX API request failed
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
